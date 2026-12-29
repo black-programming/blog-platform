@@ -1,0 +1,58 @@
+export const categories = [
+  {
+    id: 'cat-engineering',
+    slug: 'engineering',
+    name: 'Engineering',
+    description: 'Deep dives into full-stack architecture, performance, clean code, and modern web tooling.',
+    postsCount: 42,
+    icon: 'Code2',
+    accent: 'from-violet-600 to-indigo-600',
+  },
+  {
+    id: 'cat-design',
+    slug: 'design-systems',
+    name: 'Design Systems',
+    description: 'Typography, component libraries, responsive layouts, accessibility, and editorial polish.',
+    postsCount: 28,
+    icon: 'Palette',
+    accent: 'from-fuchsia-600 to-purple-600',
+  },
+  {
+    id: 'cat-ai',
+    slug: 'ai-and-data',
+    name: 'AI & Data',
+    description: 'Practical guides on applied machine learning, data pipelines, and intelligent workflows.',
+    postsCount: 31,
+    icon: 'Sparkles',
+    accent: 'from-indigo-600 to-blue-600',
+  },
+  {
+    id: 'cat-product',
+    slug: 'product-craft',
+    name: 'Product Craft',
+    description: 'Essays on product strategy, user research, shipping thoughtfully, and team rituals.',
+    postsCount: 19,
+    icon: 'Compass',
+    accent: 'from-purple-600 to-pink-600',
+  },
+  {
+    id: 'cat-devops',
+    slug: 'cloud-devops',
+    name: 'Cloud & DevOps',
+    description: 'Infrastructure automation, containers, deployment reliability, and monitoring at scale.',
+    postsCount: 24,
+    icon: 'Server',
+    accent: 'from-violet-700 to-slate-700',
+  },
+  {
+    id: 'cat-career',
+    slug: 'career-growth',
+    name: 'Career Growth',
+    description: 'Mentorship, technical writing, leadership transitions, and sustainable engineering habits.',
+    postsCount: 16,
+    icon: 'TrendingUp',
+    accent: 'from-indigo-500 to-violet-600',
+  },
+];
+
+export const getCategoryBySlug = (slug) => categories.find((c) => c.slug === slug);

@@ -1,0 +1,446 @@
+// BlogSphere Prisma Schema — Phase 3 Database Design
+// Provider: PostgreSQL (compatible with local PostgreSQL & Supabase PostgreSQL)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum PostStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum CommentStatus {
+  VISIBLE
+  HIDDEN
+  DELETED
+}
+
+enum ReportTargetType {
+  POST
+  COMMENT
+}
+
+enum ReportStatus {
+  PENDING
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+enum ReportReason {
+  SPAM
+  INAPPROPRIATE
+  HARASSMENT
+  MISLEADING
+  COPYRIGHT
+  OTHER
+}
+
+enum NotificationType {
+  COMMENT
+  REPLY
+  LIKE
+  BOOKMARK
+  FOLLOW
+  SYSTEM
+}
+
+// ---------------------------------------------------------------------------
+// Core Entities
+// ---------------------------------------------------------------------------
+
+model User {
+  id             String   @id @default(uuid())
+  name           String   @db.VarChar(100)
+  username       String   @unique @db.VarChar(50)
+  email          String   @unique @db.VarChar(255)
+  password       String   @db.VarChar(255)
+  avatar         String?
+  avatarPublicId String?  @db.VarChar(255)
+  bio            String?  @db.Text
+  website        String?  @db.VarChar(255)
+  location       String?  @db.VarChar(100)
+  socialLinks    Json?
+  role           Role     @default(USER)
+  isVerified     Boolean  @default(false)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  // Relations
+  posts                   Post[]
+  comments                Comment[]
+  likes                   Like[]
+  bookmarks               Bookmark[]
+  following               Follow[]                 @relation("UserFollowing")
+  followers               Follow[]                 @relation("UserFollowers")
+  receivedNotifications   Notification[]           @relation("NotificationRecipient")
+  actedNotifications      Notification[]           @relation("NotificationActor")
+  sessions                Session[]
+  emailVerificationTokens EmailVerificationToken[]
+  passwordResetTokens     PasswordResetToken[]
+  media                   Media[]
+  notificationPreference  NotificationPreference?
+  reportsSubmitted        Report[]                 @relation("ReportReporter")
+  reportsReviewed         Report[]                 @relation("ReportReviewer")
+  adminAuditLogs          AdminAuditLog[]
+
+  @@index([email])
+  @@index([username])
+  @@index([role])
+  @@map("users")
+}
+
+// ---------------------------------------------------------------------------
+// Authentication & Session Entities (Phase 4)
+// ---------------------------------------------------------------------------
+
+model Session {
+  id               String    @id @default(uuid())
+  userId           String
+  refreshTokenHash String    @unique @db.VarChar(128)
+  userAgent        String?   @db.VarChar(255)
+  ipAddress        String?   @db.VarChar(64)
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique @db.VarChar(128)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("email_verification_tokens")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique @db.VarChar(128)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
+}
+
+model Post {
+  id                 String     @id @default(uuid())
+  title              String     @db.VarChar(200)
+  slug               String     @unique @db.VarChar(240)
+  excerpt            String?    @db.VarChar(500)
+  content            String     @db.Text
+  coverImage         String?
+  coverImagePublicId String?    @db.VarChar(255)
+  status             PostStatus @default(DRAFT)
+  isFeatured         Boolean    @default(false)
+  viewsCount         Int        @default(0)
+  readingTime        Int?
+  publishedAt        DateTime?
+  authorId           String
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  // Relations
+  author        User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  categories    PostCategory[]
+  tags          PostTag[]
+  comments      Comment[]
+  likes         Like[]
+  bookmarks     Bookmark[]
+  notifications Notification[]
+
+  @@index([slug])
+  @@index([authorId])
+  @@index([status, publishedAt(sort: Desc)])
+  @@index([isFeatured, publishedAt(sort: Desc)])
+  @@index([viewsCount(sort: Desc)])
+  @@map("posts")
+}
+
+model Category {
+  id          String   @id @default(uuid())
+  name        String   @unique @db.VarChar(80)
+  slug        String   @unique @db.VarChar(100)
+  description String?  @db.VarChar(300)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  posts PostCategory[]
+
+  @@index([slug])
+  @@map("categories")
+}
+
+model Tag {
+  id        String   @id @default(uuid())
+  name      String   @unique @db.VarChar(50)
+  slug      String   @unique @db.VarChar(70)
+  createdAt DateTime @default(now())
+
+  // Relations
+  posts PostTag[]
+
+  @@index([slug])
+  @@map("tags")
+}
+
+// ---------------------------------------------------------------------------
+// Join Tables (Many-to-Many)
+// ---------------------------------------------------------------------------
+
+model PostCategory {
+  postId     String
+  categoryId String
+  assignedAt DateTime @default(now())
+
+  post     Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([postId, categoryId])
+  @@index([categoryId])
+  @@map("post_categories")
+}
+
+model PostTag {
+  postId     String
+  tagId      String
+  assignedAt DateTime @default(now())
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  tag  Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([postId, tagId])
+  @@index([tagId])
+  @@map("post_tags")
+}
+
+// ---------------------------------------------------------------------------
+// Engagement Entities
+// ---------------------------------------------------------------------------
+
+model Comment {
+  id        String        @id @default(uuid())
+  content   String        @db.Text
+  postId    String
+  authorId  String
+  parentId  String?
+  status    CommentStatus @default(VISIBLE)
+  isEdited  Boolean       @default(false)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  // Relations
+  post          Post           @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author        User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent        Comment?       @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies       Comment[]      @relation("CommentReplies")
+  notifications Notification[]
+
+  @@index([postId, createdAt])
+  @@index([postId, parentId, status, createdAt])
+  @@index([authorId])
+  @@index([parentId])
+  @@map("comments")
+}
+
+model Like {
+  id        String   @id @default(uuid())
+  userId    String
+  postId    String
+  createdAt DateTime @default(now())
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, postId])
+  @@index([postId])
+  @@map("likes")
+}
+
+model Bookmark {
+  id        String   @id @default(uuid())
+  userId    String
+  postId    String
+  createdAt DateTime @default(now())
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, postId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("bookmarks")
+}
+
+// Note: Self-follow prevention (followerId <> followingId) is enforced via
+// a PostgreSQL CHECK constraint in migration SQL and service-layer validation.
+model Follow {
+  id          String   @id @default(uuid())
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+
+  // Relations
+  follower  User @relation("UserFollowing", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("UserFollowers", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId])
+  @@index([followingId])
+  @@map("follows")
+}
+
+model Notification {
+  id          String           @id @default(uuid())
+  recipientId String
+  actorId     String?
+  type        NotificationType
+  message     String           @db.VarChar(300)
+  postId      String?
+  commentId   String?
+  isRead      Boolean          @default(false)
+  readAt      DateTime?
+  createdAt   DateTime         @default(now())
+
+  // Relations
+  recipient User     @relation("NotificationRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  actor     User?    @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+  post      Post?    @relation(fields: [postId], references: [id], onDelete: SetNull)
+  comment   Comment? @relation(fields: [commentId], references: [id], onDelete: SetNull)
+
+  @@index([recipientId, isRead, createdAt(sort: Desc)])
+  @@index([recipientId, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  userId       String   @id
+  likes        Boolean  @default(true)
+  comments     Boolean  @default(true)
+  replies      Boolean  @default(true)
+  follows      Boolean  @default(true)
+  emailEnabled Boolean  @default(false)
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_preferences")
+}
+
+// ---------------------------------------------------------------------------
+// Media Library Entity (Phase 7)
+// ---------------------------------------------------------------------------
+
+model Media {
+  id        String   @id @default(uuid())
+  userId    String
+  filename  String   @db.VarChar(255)
+  url       String
+  publicId  String   @unique @db.VarChar(255)
+  mimeType  String   @db.VarChar(100)
+  size      Int
+  width     Int?
+  height    Int?
+  altText   String?  @db.VarChar(300)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([mimeType])
+  @@map("media")
+}
+
+// ---------------------------------------------------------------------------
+// Admin Moderation, Audit Logs & Platform Settings (Phase 13)
+// ---------------------------------------------------------------------------
+
+model Report {
+  id              String           @id @default(uuid())
+  reporterId      String
+  targetType      ReportTargetType
+  targetId        String
+  reason          ReportReason
+  description     String?          @db.VarChar(500)
+  status          ReportStatus     @default(PENDING)
+  moderationNotes String?          @db.VarChar(500)
+  reviewedBy      String?
+  reviewedAt      DateTime?
+  createdAt       DateTime         @default(now())
+
+  reporter User  @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reviewer User? @relation("ReportReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([targetType, targetId])
+  @@index([reporterId])
+  @@map("reports")
+}
+
+model AdminAuditLog {
+  id          String   @id @default(uuid())
+  adminId     String
+  action      String   @db.VarChar(80)
+  targetType  String   @db.VarChar(50)
+  targetId    String?  @db.VarChar(120)
+  description String   @db.VarChar(300)
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  admin User @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt(sort: Desc)])
+  @@index([adminId])
+  @@index([action])
+  @@map("admin_audit_logs")
+}
+
+model PlatformSetting {
+  id                  String   @id @default("default")
+  platformName        String   @default("BlogSphere") @db.VarChar(100)
+  platformDescription String   @default("A modern editorial blogging platform.") @db.VarChar(500)
+  allowRegistration   Boolean  @default(true)
+  requirePostReview   Boolean  @default(false)
+  defaultPostStatus   String   @default("DRAFT") @db.VarChar(20)
+  maintenanceMode     Boolean  @default(false)
+  commentsEnabled     Boolean  @default(true)
+  updatedAt           DateTime @updatedAt
+
+  @@map("platform_settings")
+}
