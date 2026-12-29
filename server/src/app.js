@@ -30,16 +30,26 @@ app.use(
 );
 
 // CORS restricted to configured frontend origin(s)
-const allowedOrigins = env.CLIENT_URL.split(',').map((origin) => origin.trim());
+// Sanitize whitespace, accidental newlines, quotes, and trailing slashes from env var
+const allowedOrigins = env.CLIENT_URL.split(',')
+  .map((origin) =>
+    origin
+      .trim()
+      .replace(/^["']|["']$/g, '')
+      .replace(/\s+/g, '')
+      .replace(/\/+$/, '')
+  )
+  .filter(Boolean);
 app.use(
   cors({
     origin(origin, callback) {
+      const normalizedOrigin = origin ? origin.replace(/\/+$/, '') : origin;
       // Allow requests with no origin (e.g., curl, Postman, server-to-server)
-      if (!origin || allowedOrigins.includes(origin)) {
+      if (!normalizedOrigin || allowedOrigins.includes(normalizedOrigin)) {
         return callback(null, true);
       }
       // Also allow 127.0.0.1 equivalent in local development
-      if (env.isDevelopment && /^http:\/\/(localhost|127\.0\.0\.1):5173$/.test(origin)) {
+      if (env.isDevelopment && /^http:\/\/(localhost|127\.0\.0\.1):5173$/.test(normalizedOrigin)) {
         return callback(null, true);
       }
       return callback(new Error('Not allowed by CORS'));

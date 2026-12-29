@@ -5,15 +5,24 @@ import { verifyAccessToken } from '../utils/tokens.js';
 let ioInstance = null;
 
 export function initSocket(httpServer) {
-  const allowedOrigins = env.CLIENT_URL.split(',').map((o) => o.trim());
+  const allowedOrigins = env.CLIENT_URL.split(',')
+    .map((o) =>
+      o
+        .trim()
+        .replace(/^["']|["']$/g, '')
+        .replace(/\s+/g, '')
+        .replace(/\/+$/, '')
+    )
+    .filter(Boolean);
 
   ioInstance = new Server(httpServer, {
     cors: {
       origin(origin, callback) {
-        if (!origin || allowedOrigins.includes(origin)) {
+        const normalizedOrigin = origin ? origin.replace(/\/+$/, '') : origin;
+        if (!normalizedOrigin || allowedOrigins.includes(normalizedOrigin)) {
           return callback(null, true);
         }
-        if (env.isDevelopment && /^http:\/\/(localhost|127\.0\.0\.1):5173$/.test(origin)) {
+        if (env.isDevelopment && /^http:\/\/(localhost|127\.0\.0\.1):5173$/.test(normalizedOrigin)) {
           return callback(null, true);
         }
         return callback(new Error('Not allowed by CORS'));
